@@ -12,6 +12,7 @@
 // 远端执行走本机 Python + paramiko（子进程），凭证经 stdin 传入。
 
 import { buildTools } from './lib/tools.js';
+import { toParameterSchema, findSchemaProblems } from './lib/schema.js';
 import { createOpsService } from './lib/service.js';
 import { createRedactor } from './lib/redact.js';
 import { defaultVaultDir, defaultLogDir, defaultProfileDir } from './lib/paths.js';
@@ -54,21 +55,9 @@ const DISCIPLINE = `【运维纪律（dsh-ssh-ops 服务器运维台）】
 10. 学到一条容易忘的事实（实测行为、踩过的坑、处置步骤）就 ssh_server_profile_save 写进档案；
     自己推断的标 source=agent，不许冒充 owner；不确定的写进 openQuestions 去问，不要编。`;
 
-/** 把作者的属性表编译成宿主接受的原始 JSON Schema（等价于 defineTool 的参数编译）。 */
-function toParameterSchema(properties = {}) {
-    const props = {};
-    const required = [];
-    for (const [key, spec] of Object.entries(properties)) {
-        const { required: isRequired, ...rest } = spec ?? {};
-        props[key] = rest;
-        if (isRequired === true) required.push(key);
-    }
-    const schema = { type: 'object', properties: props };
-    if (required.length > 0) schema.required = required;
-    return schema;
-}
-
-/** 校验一次工具调用：拒绝未声明字段，缺失必填字段直接报错。 */
+/**
+ * 校验一次工具调用：拒绝未声明字段，缺失必填字段直接报错。
+ */
 function makeExecutor(tool) {
     const allowed = new Set(Object.keys(tool.parameters ?? {}));
     const required = Object.entries(tool.parameters ?? {})
@@ -121,7 +110,14 @@ export function apply(ctx, config = {}) {
     ctx.effect(() => () => redactor.clear(), 'dsh-ssh-ops: redactor');
 
     for (const tool of buildTools(ops)) {
-        ctx.effect(() => ctx.tools.register(asHostDefinition(tool)), `dsh-ssh-ops: tool ${tool.name}`);
+        const definition = asHostDefinition(tool);
+        // 自检：schema 不合法时官方通道会**整轮请求失败**（不是这一个工具不可用）。
+        // 所以在装载期就查一遍，宁可在这里吵，也不要等用户换官方 API 时才炸。
+        const problems = findSchemaProblems(definition.parameters);
+        if (problems.length > 0) {
+            ctx.logger?.warn?.(`[dsh-ssh-ops] ${tool.name} 的参数 schema 不合法（严格校验的通道会拒收请求）：${problems.join('；')}`);
+        }
+        ctx.effect(() => ctx.tools.register(definition), `dsh-ssh-ops: tool ${tool.name}`);
     }
 
     // systemPrompt 是可选服务：没 inject 就不能直接读 ctx.systemPrompt（会抛错），用 ctx.get 探测。

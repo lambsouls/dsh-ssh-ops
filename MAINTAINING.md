@@ -600,6 +600,7 @@ const FIXTURE_PW = 'Pa55word!';
 |---|---|---|
 | 用 PowerShell 改 JS 后代码坏了 | PowerShell 会展开 `${...}`，吃掉模板字符串 | **改代码用编辑器/文件工具，别用 shell 字符串替换** |
 | `plugin_manager` 报 `unknown-plugin` | entryId 必须带前缀 | 用 `include:dsh-ssh-ops` |
+| **换成 DeepSeek 官方 API 后整轮请求失败**：`Invalid schema for function 'ssh_server_profile_save': true is not of type "array"` | schema 编译器只处理了**最外层**的 `required: true`，`items.properties` 里的嵌套写法被原样塞进了请求体。JSON Schema 规定 `required` 必须是字符串数组，官方 API 严格校验后拒收**整个请求**（不是只禁用这一个工具）；trae / workbuddy 这类不校验的通道一切正常，所以只在官方通道暴露 | 改用 `lib/schema.js` 的 `compileSchema`（递归搬走布尔 required）+ `findSchemaProblems` 自检；`scripts/test-tool-schema.mjs` 守这条回归 |
 
 ---
 
@@ -666,6 +667,11 @@ const FIXTURE_PW = 'Pa55word!';
 在 `lib/tools.js` 里加一项，`index.js` 会自动注册。注意：
 
 - `parameters` 用**原始 JSON Schema**（不是 zod）
+- **`required` 有两种写法，别写错层次**：
+  - 想让某个参数必填 → 写成 `required: true`（布尔）。`index.js` 的 `compileSchema` 会把它搬进所属对象的 `required` 数组。
+  - 已经写成 JSON Schema 形态的 `required: ['a', 'b']`（数组）→ 原样保留。
+  - **两者都能写在任意嵌套深度**（`items.properties` 里也合法）。改完跑 `node scripts/test-tool-schema.mjs`，
+    它会整树扫描「非数组的 required」——严格校验的通道（DeepSeek 官方 API）遇到这种 schema 会**拒收整轮请求**。
 - `render` 决定模型看到什么；`execute` 的返回值才是真实数据
 - 有副作用的工具要在 `description` 里写清楚后果
 
@@ -743,9 +749,15 @@ runRemote({ vaultSecrets, command, timeoutMs, loginShell, color, onEvent })
 
 ```yaml
 - run: node scripts/publish-gate.mjs --all
+- run: node scripts/test-tool-schema.mjs
+- run: node scripts/dump-schemas.mjs schemas.json && python scripts/validate-schemas.py schemas.json
 - run: node test-host.mjs && node test-ansi.mjs && node test-client.mjs
       && node scripts/gate-selftest.mjs
 ```
+
+两条 schema 检查分工不同，别只留一条：`test-tool-schema.mjs` 是**自己的自检器**（快、无依赖，但自己批自己）；
+`dump-schemas.mjs` + `validate-schemas.py` 把 schema 交给**第三方权威实现**（python-jsonschema 的
+Draft 2020-12 元模式）复核 —— 后者才能证明「这棵树在标准眼里也合法」，也才是复现官方 API 那个报错的路径。
 
 `verify-remote` 需要仓库上下文（要能 `git fetch`），CI 里可以用
 `actions/checkout` 的 `fetch-depth: 0` 配合。
