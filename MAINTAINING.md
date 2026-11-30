@@ -364,14 +364,14 @@ plugin_manager set_plugin target="include:dsh-ssh-ops" enabled=true
 ## 5. 验证
 
 ```bash
-# 单元与集成（241 项）
-node test-host.mjs                # 43 项：加密/脱敏/凭证库/日志与会话/探测解析/提示符/工具契约/参数校验
+# 单元与集成（211 项）
+node test-host.mjs                # 45 项：加密/脱敏/凭证库/日志与会话/探测解析/提示符/工具契约/参数校验
 node test-profile.mjs             # 25 项：档案归一化/增量合并/删除/一致性/渲染/文件边界
 node test-identity.mjs            # 35 项：改名/标签的改动面（重点测「除此之外什么都没变」）
 node test-reassign.mjs            # 19 项：换 serverId 后凭证库与档案是否仍对得上
 node test-history-scan.mjs          # 18 项：历史扫描 + 可利用性分级（真假的判据）
 node test-ansi.mjs                # 14 项：ANSI 解析（16/256/真彩、跨行继承、SGR 关闭码）
-node test-client.mjs              # 38 项：客户端静态闸门 + 真渲染（假 React + vm 跑组件）+ 终端输入/输出视觉契约
+node test-client.mjs              # 39 项：客户端静态闸门 + 真渲染（假 React + vm 跑组件）+ 终端输入/输出视觉契约
 node scripts/gate-selftest.mjs    # 16 项：闸门对抗性自测（含真实泄漏样本）
 
 # 语法

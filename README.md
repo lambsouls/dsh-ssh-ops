@@ -240,8 +240,8 @@ token 形状、SSH 端口、**真实 serverId**、仓库目录里存在运行时
 ## 自测
 
 ```bash
-# 合计 240 项
-node test-host.mjs       # 43 项：加密/脱敏/凭证库/日志/探测解析/工具契约/参数校验
+# 合计 211 项
+node test-host.mjs       # 45 项：加密/脱敏/凭证库/日志/探测解析/工具契约/参数校验
 node test-profile.mjs    # 25 项：档案归一化/增量合并/删除/一致性/渲染/文件边界
 node test-identity.mjs   # 35 项：改名/标签的改动面（重点测「除此之外什么都没变」）
 node test-reassign.mjs   # 19 项：换 serverId 后凭证库与档案是否仍对得上
