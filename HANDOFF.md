@@ -1,7 +1,7 @@
 # HANDOFF · 交接说明
 
 > 这份文档给**下一个会话**（或未来的我）看：不用读整段对话也能接着干。
-> 最后更新：2026-11-21
+> 最后更新：2026-11-30
 
 > **本文件是公开面的一部分**（随仓库推到 GitHub）。所以这里只写「对任何 clone 的人都成立」的内容：
 > 架构为什么这样、改哪里、怎么验证、有哪些坑。
@@ -10,11 +10,39 @@
 
 ## 一句话现状
 
-`dsh-ssh-ops`（服务器运维台）**v0.7.1**：开发完成，已用真实服务器验收过 SSH 执行、应用发现、
+`dsh-ssh-ops`（服务器运维台）**v0.7.2**：开发完成，已用真实服务器验收过 SSH 执行、应用发现、
 应用控制与档案落盘；v0.7.0 把控制台改成**真 SSH 会话的样子**（连接信息不重复、输入行带真提示符、
-退出码只在会话收尾时出现一次）。历史版本：v0.5.1 每台服务器独立档案 + 面板改名/改标签，
+退出码只在会话收尾时出现一次）；v0.7.2 修掉工具 schema 生成器只处理最外层的问题（见下节）。
+历史版本：v0.5.1 每台服务器独立档案 + 面板改名/改标签，
 v0.6.x 档案改成面板内抽屉、历史扫描与可利用性分级。
 git 仓库已初始化并完成首次提交，工作区干净、内容零敏感数据；仓库已推送到 GitHub。
+
+## v0.7.2 做了什么（工具 schema 的 `required` 递归编译）
+
+现象：换到严格校验的通道后，会话里**整轮请求被拒**，报
+
+```
+Invalid schema for function 'ssh_server_profile_save': true is not of type "array"
+```
+
+根因在参数 schema 的生成器，不在调用参数：`toParameterSchema()` 只把**最外层**的
+`required: true` 编译成 `required: [...]` 数组，`items.properties` 里嵌套对象上的作者写法
+被**原样**塞进请求体。JSON Schema 规定 `required` 必须是字符串数组，严格校验的通道因此
+**拒收整个请求**（不是只禁用那一个工具）；不校验的通道照旧能跑，所以这个 bug 一直藏着，
+只在切换通道时暴露。`ssh_server_profile_save` 里正好有四处（`traits.title` / `constraints.text` /
+`runbooks.name` / `timeline.text`），这就是报错只点名它的原因。
+
+改法：
+
+- `lib/schema.js`（新）：`compileSchema()` **递归**整棵树搬走布尔 `required`（数组形态原样保留），
+  `findSchemaProblems()` 全树自检；`index.js` 装载时对每个工具跑一遍，坏了就 `warn`。
+- 两道回归：`scripts/test-tool-schema.mjs`（自检器，带负向用例证明它真能抓到）与
+  `scripts/dump-schemas.mjs` + `scripts/validate-schemas.py`（交给第三方权威实现
+  `python-jsonschema` 的 Draft 2020-12 元模式复核，避免「自己批自己的卷」）。
+- 文档：`MAINTAINING.md` 踩坑表 + 加工具章节 + CI 命令。
+
+**判据**：导出九个工具的 schema，`"required": true|false` 命中数为 0；
+Draft 2020-12 元模式校验 `STATUS: OK`。**生成的 schema 必须对整棵树自检，只看顶层等于没查。**
 
 ## v0.7.1 做了什么（对齐 DSH 0.2.2-rc.5 契约复查）
 
